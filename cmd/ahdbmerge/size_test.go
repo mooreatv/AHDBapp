@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 )
 
@@ -34,7 +35,7 @@ func TestCountConstants(t *testing.T) {
 func bigHouses(n int) Houses {
 	h := newHouse()
 	for i := range n {
-		h.Items[fmt.Sprint(10+i)] = []Point{{int64(1000 + i), 1, 2, 3}}
+		h.Items[strconv.Itoa(10+i)] = []Point{{int64(1000 + i), 1, 2, 3}}
 		h.Items[fmt.Sprintf("%d:5", 10+i)] = []Point{{int64(2000 + i), 1, 2, 3}}
 	}
 	return Houses{"na-forever-rp Alliance": h}
@@ -52,7 +53,7 @@ func TestFit(t *testing.T) {
 	// a rest that leaves room for only about half the houses' constants
 	rest := constants{}
 	for i := range budget - 4 - 20 {
-		rest.str(fmt.Sprint("x", i))
+		rest.str("x" + strconv.Itoa(i))
 	}
 	got, before, left = fit(rest, hs)
 	if before <= budget || left == 0 {

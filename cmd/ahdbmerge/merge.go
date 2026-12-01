@@ -414,9 +414,39 @@ func (h *House) Merge(other *House) {
 	}
 }
 
-// Merge adds the history of other into hs.
+// dropList: the auction houses (full names, or a region and ruleset for all its houses) whose history is removed and
+// never merged again (-drop).
+var dropList []string
+
+// isDropped returns whether the auction house name is in dropList.
+func isDropped(name string) bool {
+	for _, d := range dropList {
+		if name == d || strings.HasPrefix(name, d+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutDropped removes the dropped houses from hs, returns their names.
+func (hs Houses) withoutDropped() []string {
+	var names []string
+	for name := range hs {
+		if isDropped(name) {
+			delete(hs, name)
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Merge adds the history of other into hs (except the dropped houses).
 func (hs Houses) Merge(other Houses) {
 	for name, oh := range other {
+		if isDropped(name) {
+			continue
+		}
 		h := hs[name]
 		if h == nil {
 			h = newHouse()

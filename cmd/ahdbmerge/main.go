@@ -43,20 +43,25 @@ var (
 	serveFlag = flag.Bool("serve", false, "keep running, as the hub your other computers -sync with")
 	syncAddr  = flag.String("sync", "", "keep running, in sync with the hub (`computer` name or address running "+
 		"ahdbmerge -serve)")
-	once = flag.Bool("once", false, "with -sync: sync once (game closed) and exit")
-	port = flag.Int("port", defaultPort, "network port for -serve and -sync")
+	once     = flag.Bool("once", false, "with -sync: sync once (game closed) and exit")
+	port     = flag.Int("port", defaultPort, "network port for -serve and -sync")
+	dropFlag = flag.String("drop", "", "remove the price history of these auction houses from the files and never merge "+
+		"or sync it again, comma separated: a `ruleset` for all its houses (na-forever-pvp) or one house "+
+		"(\"na-forever-pvp Horde\")")
 	// logs the price history counts (not in -serve).
 	logCounts = true
 	now       = func() int64 { return time.Now().Unix() }
 )
 
 type savedFile struct {
-	path   string
-	text   string
-	houses Houses
-	legacy Houses // from before the rulesets (see splitLegacy), kept as is in this file
-	start  int    // byte span of the houses table in text
-	end    int
+	path    string
+	text    string
+	houses  Houses
+	legacy  Houses    // from before the rulesets (see splitLegacy), kept as is in this file
+	dropped []string  // houses removed (-drop)
+	rest    constants // of the file without the houses (see fit)
+	start   int       // byte span of the houses table in text
+	end     int
 }
 
 func findFiles(dir string) []string {
@@ -116,6 +121,9 @@ func readFile(path string) (*savedFile, error) {
 		return nil, err
 	}
 	e := t.Get("houses")
+	f.rest = constants{}
+	f.rest.str(savedName)
+	f.rest.walk(t, e)
 	if e == nil {
 		return f, nil // never scanned
 	}
@@ -125,6 +133,7 @@ func readFile(path string) (*savedFile, error) {
 	}
 	hs, err := ReadHouses(ht)
 	f.houses, f.legacy = splitLegacy(hs)
+	f.dropped = f.houses.withoutDropped()
 	f.start, f.end = e.Start, e.End
 	return f, err
 }
@@ -183,12 +192,27 @@ func writeLocal(files []*savedFile, merged Houses, dry bool) {
 		if strings.Contains(f.text, "\r\n") {
 			nl = "\r\n"
 		}
-		if f.houses.Lua(nl) == merged.Lua(nl) {
+		rest := maps.Clone(f.rest)
+		rest.addHouses(f.legacy)
+		hs, total, left := fit(rest, merged)
+		if left > 0 {
+			log.Warnf("%s: would have %d constants with all the price history (WoW can't load more than %d): the "+
+				"history of the %d items last seen the longest ago left out", f.path, total, constantLimit, left)
+		}
+		if f.houses.Lua(nl) == hs.Lua(nl) && len(f.dropped) == 0 {
 			detailf("%s: already up to date", f.path)
 			continue
 		}
-		text := f.text[:f.start] + merged.with(f.legacy).Lua(nl) + f.text[f.end:]
-		added := f.houses.Added(merged, now())
+		text := f.text[:f.start] + hs.with(f.legacy).Lua(nl) + f.text[f.end:]
+		added := f.houses.Added(hs, now())
+		if len(f.dropped) > 0 {
+			d := strings.Join(f.dropped, ", ") + " AH removed (-drop)"
+			if added == "" {
+				added = d
+			} else {
+				added += "; " + d
+			}
+		}
 		pre := f.houses.PreLaunch()
 		switch {
 		case added == "" && pre > 0:
@@ -221,6 +245,11 @@ func main() {
 	cli.MinArgs = 1
 	cli.Main()
 	dir := flag.Arg(0)
+	for d := range strings.SplitSeq(*dropFlag, ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			dropList = append(dropList, d)
+		}
+	}
 	if abs, err := filepath.Abs(dir); err == nil && strings.Contains(strings.ToLower(abs), "_forever_") {
 		launch = foreverLaunch
 		forever = true

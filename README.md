@@ -52,6 +52,15 @@ rest by `ahdbmerge` v0.4.0 and later. Older versions drop them from the files th
 with them, without the prices per suffix (which stay on the computers that have them): update everywhere to share
 them.
 
+WoW can't load a saved variables file with more than 262143 distinct strings and numbers: AHDB would start empty and
+lose its data. When the merged history would bring a file over 250000, `ahdbmerge` leaves out of that file the history
+of the items seen the longest ago (suffix variants first), like AHDB does with its own data.
+
+`-drop` removes the price history of auction houses you don't play on (one you only scanned to try it, for instance)
+and never merges or syncs it again: `-drop na-forever-pvp` for all the houses of a ruleset, `-drop "na-forever-pvp
+Horde"` for one, comma separated for several. Use it on all your computers: the others send it back to one that
+doesn't.
+
 ### Between your computers
 
 Keep `ahdbmerge` running on each computer. On one of them, the hub (allow it through the Windows firewall when
